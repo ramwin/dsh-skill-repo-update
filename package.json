@@ -1,6 +1,6 @@
 {
   "name": "dsh-skill-repo-update",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DSH skill bundle: batch-maintain a git super-repo and its submodules — fetch, fast-forward or rebase every submodule, bump the pointer commit, push, resume after interruption. 主仓 + 子模块批量维护技能：常态一行 ok，异常一个带 code 的信封。",
   "license": "MIT",
   "type": "module",
@@ -17,6 +17,7 @@
     "skills/repo-update/scripts/repo-update.py",
     "cordis.patch.yml",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "dsh": {

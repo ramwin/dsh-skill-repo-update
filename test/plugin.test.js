@@ -46,7 +46,7 @@ test('cordis.patch.yml declares this package name', () => {
   assert.ok(patch.includes('id: skill-repo-update'))
 })
 
-test('bundled tool passes its own self-test', (t) => {
+test('bundled tool finds its data files and its self-test is not skipped', (t) => {
   const script = join(SKILL_DIR, 'scripts', 'repo-update.py')
   const run = spawnSync('python3', [script, '--self-test'], { encoding: 'utf8' })
   if (run.error) {
@@ -55,4 +55,20 @@ test('bundled tool passes its own self-test', (t) => {
   }
   assert.equal(run.status, 0, run.stdout + run.stderr)
   assert.match(run.stdout, /self-test: PASS/)
+  // codes.md 与 rules.toml 在 skills/repo-update/ 根，不在 scripts/ 里：
+  // 找不到时 rules 表为空、这条检查会被 skip 掉，看起来照样 PASS —— 必须钉住条数。
+  assert.match(run.stdout, /规则都在 codes\.md 里\(\d+ 条\)/, run.stdout)
+  assert.doesNotMatch(run.stdout, /skip rules\.toml/)
+})
+
+test('--explain prints codes.md, not the missing-file placeholder', (t) => {
+  const script = join(SKILL_DIR, 'scripts', 'repo-update.py')
+  const run = spawnSync('python3', [script, '--explain'], { encoding: 'utf8' })
+  if (run.error) {
+    t.skip(`python3 unavailable: ${run.error.message}`)
+    return
+  }
+  assert.equal(run.status, 0, run.stderr)
+  assert.doesNotMatch(run.stdout, /codes\.md 缺失/)
+  assert.match(run.stdout, /退出码/)
 })
