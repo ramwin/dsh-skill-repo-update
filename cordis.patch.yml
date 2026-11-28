@@ -1,0 +1,7 @@
+# dsh-skill-repo-update bundle patch: one host plugin row.
+#
+# The plugin registers the packaged `repo-update` skill into `ctx.skills`; it
+# ships no browser half, so the row only needs the node entry (exports ".").
+- insert:
+    - id: skill-repo-update
+      name: 'dsh-skill-repo-update'

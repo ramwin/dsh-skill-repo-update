@@ -1,0 +1,59 @@
+{
+  "name": "dsh-skill-repo-update",
+  "version": "0.1.0",
+  "description": "DSH skill bundle: batch-maintain a git super-repo and its submodules — fetch, fast-forward or rebase every submodule, bump the pointer commit, push, resume after interruption. 主仓 + 子模块批量维护技能：常态一行 ok，异常一个带 code 的信封。",
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "skills/repo-update/SKILL.md",
+    "skills/repo-update/rules.toml",
+    "skills/repo-update/codes.md",
+    "skills/repo-update/scripts/repo-update.py",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-skill",
+    "skill",
+    "git",
+    "submodule",
+    "submodules",
+    "super-repo",
+    "repo-update",
+    "子模块",
+    "主仓维护"
+  ],
+  "author": {
+    "name": "ramwin",
+    "email": "ramwin@qq.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ramwin/dsh-skill-repo-update.git"
+  },
+  "homepage": "https://github.com/ramwin/dsh-skill-repo-update#readme",
+  "bugs": {
+    "url": "https://github.com/ramwin/dsh-skill-repo-update/issues"
+  }
+}
