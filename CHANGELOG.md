@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.1 — 2026-12-13
+
+测试在 macOS（Apple Git 2.50，`init.defaultBranch=main`）上整片红，
+`npm test` 在 Node 24 上直接起不来。两处都只影响开发，但「跑不了/跑不过的
+检查等于没有检查」，所以照发一版钉住。
+
+- **fix(test)**: fixture 建完裸仓立刻 `git symbolic-ref HEAD refs/heads/master`，
+  不再依赖宿主 `init.defaultBranch`。此前 fixture 里所有 push 都显式写
+  `HEAD:refs/heads/master`，而裸仓 HEAD 跟着默认分支走：Linux 默认 master 所以一直
+  绿，Apple Git 默认 main 时 `git submodule add` 报
+  `fatal: You are on a branch yet to be born`，3 个 `main-rebase` 集成测试全红。
+  现状：macOS `node --test` 15/15 通过。
+- **fix(scripts)**: `npm test` 从 `node --test test/` 改成 `node --test`。Node 24 把
+  `test/` 当模块入口解析，报 `Cannot find module '.../test'`；无参数的自动发现
+  在 20/22/24 上都能跑。README 同步。
+
 ## 0.2.0 — 2026-12-13
 
 真实一轮同步暴露的问题：`~/github` 主仓「本地 1 个指针提交 + 远端 4 个提交」直接

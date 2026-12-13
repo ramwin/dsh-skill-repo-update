@@ -120,7 +120,7 @@ python3 "$RU" --repo ~/github --apply --main-rebase pointers
 ## 开发
 
 ```bash
-npm test          # node --test test/
+npm test          # node --test，自动发现 test/ 下用例
 ```
 
 测试覆盖：frontmatter 剥离、`{{SKILL_DIR}}` 替换、脚本存在性、`apply()` 注册契约、
