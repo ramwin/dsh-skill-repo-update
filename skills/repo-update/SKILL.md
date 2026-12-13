@@ -63,6 +63,25 @@ python3 "$RU" --repo <super-repo 根> --apply --resume
 
 `--resume` 按 `/tmp/repo-update/state.json` 跳过已完成步骤（`verify` 除外）。
 
+## 三个自动档（默认全关）
+
+脚本默认「遇到 `ASK_*` 就停下问人」。有些场景不该被一个子仓拖住整轮，于是有三个
+**显式**降级档，只有用户同意、或你已经从信封里拿到确定结论时才开：
+
+| 旗标 | 作用 | 什么时候开 |
+|---|---|---|
+| `--skip-ask` | `ASK_*` → `WARN_SKIP_*`，跳过那个子仓/指针，其余照常处理 | 一堆子仓里只有个别多远端分叉/有未推送提交，你要先做完能做的 |
+| `--trunk-map '路径=引用'` | 直接指定某子仓主干（可重复，也可 `@文件`） | `ASK_MULTI_TRUNK`：你已经看出哪个远端才是主干 |
+| `--main-rebase pointers` | 主仓既领先又落后时自动 rebase，只解子模块指针冲突（后代优先） | 主仓只是指针 bump，和远端指针提交撞车（每周都遇到） |
+
+`--main-rebase` 三档：`ask`（默认）/ `pointers` / `off`（不 rebase 不追问，直接跳过）。
+
+`--skip-ask` 永不影响可追溯性：被跳过的对象会进 `warnings` 与 `skipped=N`，`--json`
+时还会写到 stderr。**不要**为了「跑绿」而默认加它——信封里没读懂的 `ASK_*` 先问人。
+
+自动档失败时的信封码：`ERR_MAIN_REBASE_CONFLICT`（非指针冲突，或两边指针互相分叉，
+脚本已 `rebase --abort`）。此时仓库回到调用前状态，把原因报给用户，不要自己手解。
+
 ## 常用命令
 
 | 目的 | 命令 |
@@ -74,6 +93,9 @@ python3 "$RU" --repo <super-repo 根> --apply --resume
 | 断点续跑 | `python3 "$RU" --repo . --apply --resume` |
 | 体检全部子仓（不只指针变了的） | `python3 "$RU" --repo . --all-subs --dry-run` |
 | 主仓有脏文件时继续 | 加 `--dirty warn`（默认 `ask` 会停） |
+| 跳过需要人决策的子仓，其余做完 | 加 `--skip-ask` |
+| 指定某个子仓的主干 | 加 `--trunk-map 'django/x=origin/main'`（可重复 / `@文件`） |
+| 主仓分叉自动解指针冲突 | 加 `--main-rebase pointers` |
 | 机器可读 | 任意命令加 `--json` |
 | 自测 | `python3 "$RU" --self-test` |
 
@@ -90,7 +112,9 @@ python3 "$RU" --repo <super-repo 根> --apply --resume
 2. 需要背景时读 `--explain`（就是 `codes.md`），不要 `cat` 脚本。
 3. `rules.toml` 里同 `code` 有 `fix`：按模板执行一次；`retry = true` 才重跑该步。
 4. `severity = "ask"`：停下问用户，**不要自行选方向**（典型：多远端分叉、要改写
-   已推送历史、记录的指针不是 HEAD 祖先）。
+   已推送历史、记录的指针不是 HEAD 祖先）。只有在用户明确同意「先跳过、其余做完」
+   时才用 `--skip-ask`；主干已经看清时用 `--trunk-map`；主仓只是指针 bump 撞车时用
+   `--main-rebase pointers`。
 5. `severity = "fatal"`：把 `stderr_tail` 与 `log` 路径报给用户，给出 `rollback`。
 6. 未知 `code`：只报 `step` + `rc` + `stderr_tail` 末尾 20 行 + `log`。
 
@@ -104,11 +128,14 @@ python3 "$RU" --repo <super-repo 根> --apply --resume
 | `stash` 后子仓还是 modified | stash 不捕获 gitlink | 不靠 stash，按子仓实际 HEAD 重建 |
 | 子仓改动丢了 | 默认 detached HEAD | 先 `checkout <trunk>` 再动 |
 | 主仓 rebase 被拒：`locally recorded submodule modifications` | 索引指针与子仓 HEAD 不一致 | 先 checkout 到 `origin/<主干>` 记录的 commit，rebase 后再 `submodule update` |
+| 主仓 rebase 后报 `ASK_STALE_POINTER`（旧指针） | git 自己解了 gitlink 冲突，但子仓工作区还停在旧提交 | rebase 成功后 `submodule update --checkout` 同步（`--main-rebase pointers` 已内建） |
 
 ## 硬规则
 
 - 没出过 `--dry-run` 计划就 `--apply` = 违规。
 - 禁止 `--force`、`git push --force`、手写 `git reset --hard`。
 - 多远端分叉、要改写已推送历史、指针悬空：**只汇报，不决策**。
+- 三个自动档（`--skip-ask` / `--trunk-map` / `--main-rebase`）默认全关，必须显式开启；
+  开了也要在汇报里点名「哪些被跳过了」。
 - `--repo` 必须指向 super-repo 根（有 `.gitmodules` 的那层）。
 - rebase 冲突时脚本会 `rebase --abort` 并退出；冲突必须人解决，然后从 `--resume` 起。

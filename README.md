@@ -66,6 +66,37 @@ python3 "$RU" --self-test                            # 自测 + 规则表一致�
 
 退出码：`0` 成功 / `2` 需人决策 / `3` 可重试 / `4` 已自愈 / `5` 未知。
 
+## 三个自动档（0.2.0，默认全关）
+
+默认约定没变：**遇到 `ASK_*` 就停下问人**。但真实维护里，一个多远端分叉的子仓
+不该拖住整轮，主仓「只 bump 了指针」撞上远端的指针提交也不该变成人工 rebase。
+于是有三个**显式**降级档：
+
+| 旗标 | 作用 |
+|---|---|
+| `--skip-ask` | `ASK_*` → `WARN_SKIP_*`：跳过那个子仓/指针，其余照常处理（计入 `skipped=N`，不静默） |
+| `--trunk-map '路径=引用'` | 直接指定某子仓主干；可重复，也可 `@文件`（每行一条，`#` 注释） |
+| `--main-rebase pointers` | 主仓既领先又落后时自动 rebase，**只解子模块指针冲突**（后代优先） |
+
+```bash
+# 一个多远端子仓挡住整轮时：跳过它，其余做完
+python3 "$RU" --repo ~/github --all-subs --apply --skip-ask
+
+# 已经看清哪个远端才是主干
+python3 "$RU" --repo ~/github --all-subs --apply --trunk-map 'django/x=origin/main'
+
+# 主仓只是指针 bump 撞车（每周都遇到）
+python3 "$RU" --repo ~/github --apply --main-rebase pointers
+```
+
+`--main-rebase` 三档：`ask`（默认）/ `pointers` / `off`。`pointers` 严格保守：
+出现非指针冲突、或两边指针互相分叉（谁都不是谁的祖先）就 `rebase --abort`，
+返回 `ERR_MAIN_REBASE_CONFLICT`，仓库回到调用前状态。
+
+> 实现细节：git 自己合并子模块指针时**并不保证选后代**（同一个 fixture 实测能
+> 出现两种结果），所以 rebase 成功后脚本会按「后代优先」把索引校回期望值，再
+> `submodule update --checkout` 同步工作区，最后 amend 掉这次本地提交。
+
 ## 终态（脚本保证）
 
 1. 每个已初始化子仓：`HEAD` == 自己主干 tip，或本地领先；
@@ -76,7 +107,8 @@ python3 "$RU" --self-test                            # 自测 + 规则表一致�
 ## 安全边界
 
 - `push` 是唯一不可逆步骤，脚本把推送放最后一步；`--no-push` 可只做本地。
-- 多远端分叉、要求改写已推送历史、指针悬空 → `ASK_*` 退出码 2，脚本**不猜**。
+- 多远端分叉、要求改写已推送历史、指针悬空 → `ASK_*` 退出码 2，脚本**不猜**；
+  自动档（`--skip-ask` / `--trunk-map` / `--main-rebase`）必须显式开启。
 - 从不 `--force`，rebase 冲突只 `--abort` 后退出，交给人。
 
 ## 依赖
@@ -92,7 +124,9 @@ npm test          # node --test test/
 ```
 
 测试覆盖：frontmatter 剥离、`{{SKILL_DIR}}` 替换、脚本存在性、`apply()` 注册契约、
-`cordis.patch.yml` 与包名一致、以及内嵌 `repo-update.py --self-test`。
+`cordis.patch.yml` 与包名一致、内嵌 `repo-update.py --self-test`，以及两条端到端集成测试
+（真建 super-repo fixture）：`--main-rebase pointers` 能解「一方是后代」的指针冲突并
+把工作区同步干净；两边指针互相分叉时返回 `ERR_MAIN_REBASE_CONFLICT` 并回滚。
 
 ## 许可
 

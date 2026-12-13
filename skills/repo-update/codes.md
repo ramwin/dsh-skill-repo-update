@@ -19,6 +19,21 @@ python3 repo-update.py --repo . --all-subs       # 体检全部子仓（默认�
 python3 repo-update.py --self-test      # 纯函数自测 + 规则表/codes.md 一致性
 ```
 
+### 三个「一轮到底」的自动档（默认全关，出问题才开）
+
+| 旗标 | 作用 | 适用场景 |
+|---|---|---|
+| `--skip-ask` | 把 `ASK_*` 降级成 `WARN_SKIP_*` 并跳过该子仓/该指针，其余照常处理 | 多个子仓里只有个别多远端分叉/有未推送提交，不想为它们中断整轮 |
+| `--trunk-map PATH=REF` | 给某个子仓直接指定主干；可重复，也可写 `@文件`（每行一条，`#` 注释） | `ASK_MULTI_TRUNK` 的确定性解法 |
+| `--main-rebase pointers` | 主仓既领先又落后时自动 rebase，**只自动解子模块指针冲突**（后代优先） | 主仓只是指针 bump，和远端指针提交撞车（每周都遇到） |
+
+`--main-rebase` 三档：`ask`（默认，停下问人）/ `pointers`（自动解指针冲突）/
+`off`（不 rebase、不追问，直接跳过主仓）。
+
+`--skip-ask` 是显式降级：被跳过的对象一定进 `warnings` 和 `skipped` 计数，
+`--json` 时还会打到 stderr，**不会静默**。默认（不带旗标）行为与此前一致：
+遇到 `ASK_*` 就退出等决策。
+
 ## 终态（不变量）
 
 1. 每个已初始化的子仓：`HEAD` 等于自己主干 tip，或本地领先（有未推送提交）；
@@ -32,11 +47,11 @@ python3 repo-update.py --self-test      # 纯函数自测 + 规则表/codes.md �
 |---|---|---|
 | `preflight` | 找仓根、记录起始 HEAD、修 `.git/modules` 缺 `.git` 的 gitfile、检查脏文件 | 是 |
 | `fetch` | `git fetch --all --prune -q`（主仓） | 是 |
-| `rebase-subs` | 对每个子仓：定主干 → 落后则 rebase（只允许快进；有已推送提交时停下问人） | 是 |
-| `ff-main` | 主仓 `-c submodule.recurse=false rebase <upstream>` | 是 |
+| `rebase-subs` | 对每个子仓：定主干（`--trunk-map` 优先）→ 落后则 rebase（只允许快进；有已推送提交时停下问人） | 是 |
+| `ff-main` | 主仓 `-c submodule.recurse=false rebase <upstream>`；`--main-rebase pointers` 时自动解指针冲突并同步子仓检出 | 是 |
 | `commit-pointers` | 只提交"索引指针是 HEAD 祖先"的差异，`git add` 后按 `diff --cached` 判定成败 | 是 |
 | `push` | 先推有未推送提交的子仓，再 `push --no-recurse-submodules` 推主仓 | **否** |
-| `verify` | 打印一行 `ok ...` 或 `pending-pointers ...` | 是 |
+| `verify` | 打印一行 `ok ... skipped=N ...` 或 `pending-pointers ...` | 是 |
 
 ## 退出码
 
@@ -53,15 +68,25 @@ python3 repo-update.py --self-test      # 纯函数自测 + 规则表/codes.md �
 ### 需要人决策（exit 2）
 
 - `ASK_MULTI_TRUNK` — 同一子仓的多个远端主干已分叉，哪个是"最新主干"没有唯一答案；
+  用 `--trunk-map '<路径>=<引用>'` 指定，或 `--skip-ask` 跳过；
 - `ASK_HISTORY_REWRITE` — 子仓有**已推送**的本地提交，rebase 会改写公开历史；
 - `ASK_STALE_POINTER` — 主仓记录的指针不是子仓 `HEAD` 的祖先（旧指针/悬空对象），不能自动降级；
-- `ASK_MAIN_DIVERGED` — 主仓既有本地提交又落后远端；
+- `ASK_MAIN_DIVERGED` — 主仓既有本地提交又落后远端；`--main-rebase pointers` 可自动档；
 - `ASK_DIRTY_WORKTREE` — 主仓有非子模块的已跟踪改动（`--dirty warn` 可降级为继续）；
+- `ERR_MAIN_REBASE_CONFLICT` — `--main-rebase pointers` 已尝试自动解冲突但失败（非指针冲突 /
+  两边指针互相分叉）；脚本已 `rebase --abort`，仓库回到调用前状态；
 - `ERR_HEAD_MOVED` — 提交前发现 `HEAD` 变了（疑似并发会话在同一仓操作）；
 - `ERR_NOT_A_REPO` — 给的路径不是 git 仓。
 
 ### 可自愈 / 已修（继续执行，记事件）
 
+- `WARN_POINTER_RESOLVED` — 主仓指针冲突已按「后代优先」自动解决（记了子仓路径与新指针）；
+- `WARN_TRUNK_OVERRIDE` — 该子仓主干来自 `--trunk-map`；
+- `WARN_TRUNK_OVERRIDE_INVALID` — `--trunk-map` 给的引用在子仓里不存在，已回落自动判定；
+- `WARN_SKIP_MULTI_TRUNK` / `WARN_SKIP_HISTORY_REWRITE` / `WARN_SKIP_STALE_POINTER` —
+  `--skip-ask` 下被跳过的子仓/指针（同一条也会进 `skipped` 计数）；
+- `WARN_MAIN_DIVERGED_SKIPPED` — `--skip-ask`/`--main-rebase off` 下主仓分叉未处理；
+- `WARN_SUB_CHECKOUT` — 主仓 rebase 后子仓工作区没能同步到索引指针（缺对象等），留给后面步骤兜底；
 - `ERR_SUBMODULE_CHECKOUT` — 子仓无法 checkout 到目标提交（缺对象/递归被套住）；用 `git -c submodule.recurse=false` 后先 `fetch` 再 `checkout`；
 - `ERR_GITFILE_MISSING` — `.git/modules/<子仓>` 存在但工作区缺 `.git`，被当普通未跟踪目录；已写回 `gitdir:`；
 - `WARN_IGNORED_PATH` — `git add <子仓>` 退出码 1（路径被 `.gitignore` 覆盖）但**已暂存成功**；按 `diff --cached` 判定，不串联 `&&`；
@@ -86,6 +111,9 @@ python3 repo-update.py --self-test      # 纯函数自测 + 规则表/codes.md �
    涉及主仓的命令一律加 `-c submodule.recurse=false`；
 2. `git stash` **不捕获**子模块 gitlink 的变化 → 指针差异不靠 stash，按子仓实际 `HEAD` 重建；
 3. `git add` 到被 ignore 的已跟踪子模块路径会返回 1，但**其实暂存成功** → 用 `diff --cached` 判定；
-4. 子仓无 `@{u}` 时主干按 `main` → `master` → 远端同名分支回退；多候选且分叉 → 停下问人；
+4. 子仓无 `@{u}` 时主干按 `main` → `master` → 远端同名分支回退；多候选且分叉 → `ASK_MULTI_TRUNK`；
 5. `.git/modules/<p>` 有、工作区缺 `.git` → 该目录会被当成普通未跟踪文件，`git add` 会提交源码；
-6. 并发会话 `commit --amend` + 强推会让本地分叉 → 提交前重读 `HEAD`。
+6. 并发会话 `commit --amend` + 强推会让本地分叉 → 提交前重读 `HEAD`；
+7. 主仓 rebase 时 **git 有时会自己把 gitlink 冲突解成"上游那个"**，但工作区子仓仍停在旧检出 →
+   做完 rebase 必须 `submodule update --checkout` 同步一次，否则下一步会把它当"旧指针"报 `ASK_STALE_POINTER`
+   （脚本在 `--main-rebase pointers` 与普通 `ff-main` 成功后都会同步）。

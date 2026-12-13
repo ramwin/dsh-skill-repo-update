@@ -80,3 +80,43 @@ fix = "git rebase --abort"
 retry = false
 severity = "fatal"
 note = "冲突取舍需要人判断;脚本已自动 abort"
+
+[[rule]]
+code = "ERR_MAIN_REBASE_CONFLICT"
+match = "自动解指针冲突失败|CONFLICT \\(submodule\\)"
+fix = "git log --oneline --graph --all -12"
+retry = false
+severity = "ask"
+note = "--main-rebase=pointers 只自动解子模块指针冲突;非指针冲突或两边指针都前进过时已 abort,需人定"
+
+[[rule]]
+code = "WARN_SKIP_MULTI_TRUNK"
+match = "多个远端主干|multiple remote trunks"
+fix = "--trunk-map '{{path}}=<远端引用>'"
+retry = false
+severity = "fix"
+note = "--skip-ask 跳过了多远端分叉的子仓;要处理就用 --trunk-map 指定主干"
+
+[[rule]]
+code = "WARN_SKIP_HISTORY_REWRITE"
+match = "改写公开历史"
+fix = ""
+retry = false
+severity = "fix"
+note = "--skip-ask 跳过了「rebase 会改写已推送历史」的子仓"
+
+[[rule]]
+code = "WARN_TRUNK_OVERRIDE"
+match = ""
+fix = ""
+retry = false
+severity = "fix"
+note = "该子仓主干来自 --trunk-map,不是自动判定"
+
+[[rule]]
+code = "WARN_TRUNK_OVERRIDE_INVALID"
+match = ""
+fix = "git -C {{path}} branch -r"
+retry = false
+severity = "fix"
+note = "--trunk-map 给的引用在该子仓不存在,已回落到自动判定"
