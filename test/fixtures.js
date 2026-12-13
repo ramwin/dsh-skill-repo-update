@@ -33,6 +33,21 @@ function fileUrl(p) {
 }
 
 /**
+ * 建裸仓，并把它的 HEAD 钉到 refs/heads/master。
+ *
+ * fixture 里所有 push 都显式写 `HEAD:refs/heads/master`，但裸仓的 HEAD 由
+ * `init.defaultBranch` 决定：Linux 上默认 master 所以一直没人发现，Apple Git
+ * (2.50) 默认 main 时两头对不上，`git submodule add` 会报
+ * `fatal: You are on a branch yet to be born`。别依赖宿主默认值，直接钉死。
+ */
+function initBare(root, name) {
+  git(root, 'init', '-q', '--bare', name)
+  const path = join(root, name)
+  git(path, 'symbolic-ref', 'HEAD', 'refs/heads/master')
+  return path
+}
+
+/**
  * 造 fixture：本地主仓 1 个提交（sub1→c2, sub2→c3），远端 1 个提交（sub1→c3, sub2→c2）。
  * @param {'descendant'|'diverged'} kind
  */
@@ -40,7 +55,7 @@ export function buildFixture(kind) {
   const root = mkdtempSync(join(tmpdir(), `ru-fx-${kind}-`))
   const shas = {}
   for (const sub of ['sub1', 'sub2']) {
-    git(root, 'init', '-q', '--bare', `${sub}.git`)
+    initBare(root, `${sub}.git`)
     const work = join(root, sub)
     git(root, 'init', '-q', work)
     shas[`${sub}c1`] = commit(work, 'f.txt', 'one\n', 'c1')
@@ -50,7 +65,7 @@ export function buildFixture(kind) {
     git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/master')
   }
 
-  git(root, 'init', '-q', '--bare', 'origin.git')
+  initBare(root, 'origin.git')
   const main = join(root, 'main')
   git(root, 'init', '-q', '-b', 'master', main)
   for (const sub of ['sub1', 'sub2']) {
